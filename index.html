@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skyrise - P2P Board Game</title>
+    <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #fff;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            font-size: 3em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 10px;
+        }
+
+        .connection-panel {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .connection-info {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+        }
+
+        input[type="text"] {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 25px;
+            background: rgba(255,255,255,0.9);
+            color: #333;
+            font-size: 16px;
+            width: 200px;
+        }
+
+        button {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 25px;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 20px;
+            display: inline-block;
+        }
+
+        .game-area {
+            display: grid;
+            grid-template-columns: 250px 1fr 250px;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .player-panel {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .board {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            min-height: 600px;
+            position: relative;
+        }
+
+        .island {
+            position: absolute;
+            background: linear-gradient(135deg, #8B7355 0%, #A0826D 100%);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 5px;
+            padding: 10px;
+            transition: transform 0.3s;
+        }
+
+        .island:hover {
+            transform: scale(1.05);
+        }
+
+        .central-island {
+            width: 200px;
+            height: 200px;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
+            z-index: 10;
+        }
+
+        .outer-island {
+            width: 180px;
+            height: 180px;
+        }
+
+        .island-1 { top: 20px; left: 50%; transform: translateX(-50%); }
+        .island-2 { top: 50%; right: 50px; transform: translateY(-50%); }
+        .island-3 { bottom: 20px; left: 50%; transform: translateX(-50%); }
+        .island-4 { top: 50%; left: 50px; transform: translateY(-50%); }
+
+        .neighborhood {
+            background: rgba(255,255,255,0.3);
+            border-radius: 10px;
+            aspect-ratio: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            border: 2px solid transparent;
+        }
+
+        .neighborhood:hover {
+            background: rgba(255,255,255,0.5);
+            transform: scale(1.1);
+        }
+
+        .neighborhood.yellow { background: rgba(255, 235, 59, 0.5); }
+        .neighborhood.green { background: rgba(76, 175, 80, 0.5); }
+        .neighborhood.white { background: rgba(255, 255, 255, 0.5); }
+        .neighborhood.brown { background: rgba(121, 85, 72, 0.5); }
+
+        .neighborhood.occupied {
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .building {
+            width: 30px;
+            background: currentColor;
+            border-radius: 5px;
+            margin: 2px;
+        }
+
+        .building.short { height: 20px; }
+        .building.medium { height: 30px; }
+        .building.tall { height: 40px; }
+
+        .disc {
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            margin-top: 5px;
+            border: 2px solid rgba(0,0,0,0.3);
+        }
+
+        .disc.yellow { background: #FFEB3B; }
+        .disc.green { background: #4CAF50; }
+        .disc.white { background: #FFFFFF; }
+        .disc.brown { background: #795548; }
+        .disc.patron { background: #000000; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .disc.wild { background: linear-gradient(45deg, #FFEB3B, #4CAF50, #FFFFFF, #795548); }
+        .disc.commission { background: #9C27B0; }
+
+        .player-board {
+            margin-top: 20px;
+        }
+
+        .buildings-row {
+            display: flex;
+            gap: 10px;
+            margin: 10px 0;
+            flex-wrap: wrap;
+        }
+
+        .bid {
+            width: 40px;
+            height: 50px;
+            background: currentColor;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.3s;
+            position: relative;
+        }
+
+        .bid:hover {
+            transform: translateY(-5px);
+        }
+
+        .bid.selected {
+            box-shadow: 0 0 20px rgba(255,255,255,0.8);
+            transform: scale(1.2);
+        }
+
+        .wonder {
+            width: 50px;
+            height: 60px;
+            background: linear-gradient(135deg, gold, orange);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .prestige-track {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+            padding: 10px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+
+        .prestige-space {
+            width: 30px;
+            height: 30px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        .prestige-space.current {
+            background: gold;
+            color: black;
+            font-weight: bold;
+        }
+
+        .auction-panel {
+            background: rgba(255,255,255,0.2);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .current-bid {
+            font-size: 24px;
+            margin: 10px 0;
+        }
+
+        .player-color-red { color: #f44336; }
+        .player-color-blue { color: #2196F3; }
+        .player-color-yellow { color: #FFEB3B; }
+        .player-color-green { color: #4CAF50; }
+
+        .chat-panel {
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            padding: 20px;
+            height: 300px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+
+        .chat-input {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input input {
+            flex: 1;
+        }
+
+        .message {
+            margin: 5px 0;
+            padding: 5px 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 30px;
+            border-radius: 20px;
+            max-width: 500px;
+            text-align: center;
+        }
+
+        .era-marker {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: gold;
+            color: black;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏛️ SKYRISE 🏛️</h1>
+            <p>A P2P Board Game Experience</p>
+        </header>
+
+        <div class="connection-panel">
+            <div class="connection-info">
+                <div class="status">Status: <span id="connectionStatus">Disconnected</span></div>
+                <div>Your ID: <span id="peerId">Generating...</span></div>
+                <input type="text" id="connectId" placeholder="Enter peer ID to connect">
+                <button onclick="connectToPeer()">Connect to Game</button>
+                <button onclick="hostGame()">Host New Game</button>
+            </div>
+        </div>
+
+        <div id="gameArea" style="display: none;">
+            <div class="era-marker">Era <span id="currentEra">1</span></div>
+            
+            <div class="game-area">
+                <div class="player-panel">
+                    <h3>Your Buildings</h3>
+                    <div class="player-board">
+                        <div id="availableBids" class="buildings-row"></div>
+                        <div id="wonderSection" style="display: none;">
+                            <h4>Wonder</h4>
+                            <div class="wonder">🏛️</div>
+                        </div>
+                    </div>
+                    <div class="prestige-track">
+                        <h4>Prestige: <span id="prestige">0</span></h4>
+                    </div>
+                    <div id="collectedDiscs">
+                        <h4>Collected Discs</h4>
+                        <div id="discDisplay"></div>
+                    </div>
+                </div>
+
+                <div class="board">
+                    <div id="centralIsland" class="island central-island"></div>
+                    <div id="island1" class="island outer-island island-1"></div>
+                    <div id="island2" class="island outer-island island-2"></div>
+                    <div id="island3" class="island outer-island island-3"></div>
+                    <div id="island4" class="island outer-island island-4"></div>
+                </div>
+
+                <div>
+                    <div class="auction-panel">
+                        <h3>Current Auction</h3>
+                        <div class="current-bid">
+                            <div>Current Bid: <span id="currentBidValue">-</span></div>
+                            <div>By: <span id="currentBidder">-</span></div>
+                        </div>
+                        <button id="passBtn" onclick="passBid()">Pass</button>
+                    </div>
+                    
+                    <div class="chat-panel">
+                        <h3>Game Chat</h3>
+                        <div id="chatMessages" class="chat-messages"></div>
+                        <div class="chat-input">
+                            <input type="text" id="chatInput" placeholder="Type a message..." onkeypress="if(event.key==='Enter') sendMessage()">
+                            <button onclick="sendMessage()">Send</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Game Event</h2>
+            <p id="modalMessage"></p>
+            <button onclick="closeModal()">OK</button>
+        </div>
+    </div>
+
+    <script>
+        let peer = null;
+        let connections = [];
+        let isHost = false;
+        let gameState = {
+            era: 1,
+            currentPlayer: 0,
+            players: [],
+            islands: {},
+            auction: {
+                active: false,
+                currentBid: null,
+                currentBidder: null,
+                passedPlayers: []
+            }
+        };
+
+        // Player specific state
+        let myPlayerId = null;
+        let myColor = null;
+        let selectedBid = null;
+        let myBuildings = [];
+        let myPrestige = 0;
+        let myDiscs = {
+            yellow: [],
+            green: [],
+            white: [],
+            brown: [],
+            patron: [],
+            wild: [],
+            commission: []
+        };
+
+        // Initialize PeerJS
+        function initPeer() {
+            peer = new Peer();
+            
+            peer.on('open', (id) => {
+                document.getElementById('peerId').textContent = id;
+                document.getElementById('connectionStatus').textContent = 'Ready';
+                myPlayerId = id;
+            });
+
+            peer.on('connection', (conn) => {
+                setupConnection(conn);
+            });
+
+            peer.on('error', (err) => {
+                console.error('PeerJS error:', err);
+                showModal('Connection Error', err.toString());
+            });
+        }
+
+        function setupConnection(conn) {
+            conn.on('open', () => {
+                connections.push(conn);
+                document.getElementById('connectionStatus').textContent = 'Connected';
+                
+                if (isHost) {
+                    // Send current game state to new player
+                    conn.send({
+                        type: 'gameState',
+                        state: gameState
+                    });
+                }
+                
+                addChatMessage('System', `Player connected: ${conn.peer}`);
+            });
+
+            conn.on('data', (data) => {
+                handleMessage(data, conn);
+            });
+
+            conn.on('close', () => {
+                connections = connections.filter(c => c !== conn);
+                addChatMessage('System', `Player disconnected: ${conn.peer}`);
+            });
+        }
+
+        function connectToPeer() {
+            const peerId = document.getElementById('connectId').value;
+            if (!peerId) {
+                showModal('Error', 'Please enter a peer ID');
+                return;
+            }
+
+            const conn = peer.connect(peerId);
+            setupConnection(conn);
+        }
+
+        function hostGame() {
+            isHost = true;
+            initializeGame();
+            document.getElementById('gameArea').style.display = 'block';
+            showModal('Host Game', `Share your ID with other players: ${myPlayerId}`);
+        }
+
+        function initializeGame() {
+            // Initialize game board
+            initializeIslands();
+            
+            // Initialize player's buildings
+            initializePlayerBuildings();
+            
+            // Set up game state
+            gameState.players = [{
+                id: myPlayerId,
+                color: 'red',
+                prestige: 0,
+                buildings: generateBuildings()
+            }];
+            
+            myColor = 'red';
+            updateUI();
+        }
+
+        function initializeIslands() {
+            // Create neighborhoods for each island
+            const islands = ['centralIsland', 'island1', 'island2', 'island3', 'island4'];
+            const colors = ['yellow', 'green', 'white', 'brown'];
+            
+            islands.forEach(islandId => {
+                const island = document.getElementById(islandId);
+                island.innerHTML = '';
+                
+                // Create 9 neighborhoods per island
+                for (let i = 0; i < 9; i++) {
+                    const neighborhood = document.createElement('div');
+                    neighborhood.className = `neighborhood ${colors[i % 4]}`;
+                    neighborhood.dataset.island = islandId;
+                    neighborhood.dataset.index = i;
+                    neighborhood.onclick = () => selectNeighborhood(islandId, i);
+                    
+                    // Add initial disc
+                    if (Math.random() > 0.5) {
+                        const disc = document.createElement('div');
+                        disc.className = `disc ${colors[i % 4]}`;
+                        neighborhood.appendChild(disc);
+                    }
+                    
+                    island.appendChild(neighborhood);
+                }
+                
+                gameState.islands[islandId] = {
+                    neighborhoods: Array(9).fill(null)
+                };
+            });
+        }
+
+        function generateBuildings() {
+            const buildings = [];
+            // Short buildings (4)
+            [10, 15, 20, 25].forEach(value => {
+                buildings.push({ value, height: 'short', used: false });
+            });
+            // Medium buildings (5) 
+            [30, 35, 40, 45, 50].forEach(value => {
+                buildings.push({ value, height: 'medium', used: false });
+            });
+            // Tall buildings (3)
+            [60, 70, 80].forEach(value => {
+                buildings.push({ value, height: 'tall', used: false });
+            });
+            return buildings;
+        }
+
+        function initializePlayerBuildings() {
+            myBuildings = generateBuildings();
+            updateBuildingDisplay();
+        }
+
+        function updateBuildingDisplay() {
+            const container = document.getElementById('availableBids');
+            container.innerHTML = '';
+            
+            myBuildings.filter(b => !b.used).forEach(building => {
+                const bid = document.createElement('div');
+                bid.className = `bid player-color-${myColor}`;
+                bid.textContent = building.value;
+                bid.dataset.value = building.value;
+                bid.onclick = () => selectBid(building);
+                container.appendChild(bid);
+            });
+        }
+
+        function selectBid(building) {
+            // Clear previous selection
+            document.querySelectorAll('.bid.selected').forEach(b => {
+                b.classList.remove('selected');
+            });
+            
+            // Select new bid
+            selectedBid = building;
+            event.target.classList.add('selected');
+        }
+
+        function selectNeighborhood(islandId, index) {
+            if (!selectedBid) {
+                showModal('No Bid Selected', 'Please select a building to bid with');
+                return;
+            }
+            
+            if (gameState.islands[islandId].neighborhoods[index]) {
+                showModal('Occupied', 'This neighborhood is already occupied');
+                return;
+            }
+            
+            // Place bid
+            placeBid(islandId, index, selectedBid);
+        }
+
+        function placeBid(islandId, index, bid) {
+            // Send bid to other players
+            broadcast({
+                type: 'bid',
+                playerId: myPlayerId,
+                islandId,
+                index,
+                bid
+            });
+            
+            // Update local state
+            gameState.auction.currentBid = bid;
+            gameState.auction.currentBidder = myPlayerId;
+            
+            updateAuctionDisplay();
+        }
+
+        function passBid() {
+            broadcast({
+                type: 'pass',
+                playerId: myPlayerId
+            });
+            
+            gameState.auction.passedPlayers.push(myPlayerId);
+            document.getElementById('passBtn').disabled = true;
+        }
+
+        function updateAuctionDisplay() {
+            document.getElementById('currentBidValue').textContent = 
+                gameState.auction.currentBid ? gameState.auction.currentBid.value : '-';
+            document.getElementById('currentBidder').textContent = 
+                gameState.auction.currentBidder || '-';
+        }
+
+        function handleMessage(data, conn) {
+            switch(data.type) {
+                case 'gameState':
+                    gameState = data.state;
+                    document.getElementById('gameArea').style.display = 'block';
+                    updateUI();
+                    break;
+                case 'bid':
+                    handleBid(data);
+                    break;
+                case 'pass':
+                    handlePass(data);
+                    break;
+                case 'chat':
+                    addChatMessage(data.player, data.message);
+                    break;
+            }
+        }
+
+        function handleBid(data) {
+            gameState.auction.currentBid = data.bid;
+            gameState.auction.currentBidder = data.playerId;
+            gameState.auction.passedPlayers = [];
+            updateAuctionDisplay();
+            document.getElementById('passBtn').disabled = false;
+        }
+
+        function handlePass(data) {
+            gameState.auction.passedPlayers.push(data.playerId);
+            
+            // Check if auction ends
+            if (gameState.auction.passedPlayers.length >= gameState.players.length - 1) {
+                endAuction();
+            }
+        }
+
+        function endAuction() {
+            // Winner constructs building
+            const winner = gameState.auction.currentBidder;
+            showModal('Auction Complete', `Player ${winner} wins with bid ${gameState.auction.currentBid.value}`);
+            
+            // Reset auction
+            gameState.auction = {
+                active: false,
+                currentBid: null,
+                currentBidder: null,
+                passedPlayers: []
+            };
+            
+            updateAuctionDisplay();
+        }
+
+        function broadcast(message) {
+            connections.forEach(conn => {
+                if (conn.open) {
+                    conn.send(message);
+                }
+            });
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value;
+            
+            if (message) {
+                addChatMessage('You', message);
+                broadcast({
+                    type: 'chat',
+                    player: myPlayerId,
+                    message
+                });
+                input.value = '';
+            }
+        }
+
+        function addChatMessage(sender, message) {
+            const chat = document.getElementById('chatMessages');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message';
+            msgDiv.innerHTML = `<strong>${sender}:</strong> ${message}`;
+            chat.appendChild(msgDiv);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function updateUI() {
+            // Update era
+            document.getElementById('currentEra').textContent = gameState.era;
+            
+            // Update prestige
+            document.getElementById('prestige').textContent = myPrestige;
+            
+            // Update buildings
+            updateBuildingDisplay();
+            
+            // Update auction display
+            updateAuctionDisplay();
+            
+            // Show wonder in Era 2
+            if (gameState.era === 2) {
+                document.getElementById('wonderSection').style.display = 'block';
+            }
+        }
+
+        function showModal(title, message) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            document.getElementById('modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        // Initialize on load
+        window.onload = () => {
+            initPeer();
+        };
+    </script>
+</body>
+</html>
